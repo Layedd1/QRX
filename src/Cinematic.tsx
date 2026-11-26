@@ -1,3 +1,4 @@
+import type { Audience } from './Encoding'
 import { useEffect, useState } from 'react'
 import { Matrix } from './Matrix'
 import type { Grid, DecodeResult } from './engine/qr'
@@ -5,13 +6,13 @@ import { hex, outcome, type SymbolGrid } from './engine/exhibit'
 import { dataSize } from './engine/qr'
 
 const titles = [
-  'Read the matrix',
-  'Reassemble the bytes',
-  'Find the redundancy',
-  'Detect inconsistency',
-  'Locate the errors',
-  'Repair the symbols',
-  'Verify recovery'
+  'What information was received?',
+  'How are bits grouped into bytes?',
+  'Which bytes provide redundancy?',
+  'How does the decoder detect inconsistency?',
+  'How does it locate corrupted bytes?',
+  'How does it calculate corrections?',
+  'How does it verify the result?'
 ]
 const notes = [
   'Read the marked modules in zigzag order, skipping structural patterns.',
@@ -29,6 +30,7 @@ export function Cinematic({
   message,
   startPlaying = false,
   guidedStage,
+  audience = 'Beginner',
   guidedPlaying = true
 }: {
   qr: SymbolGrid
@@ -37,6 +39,7 @@ export function Cinematic({
   message: string
   startPlaying?: boolean
   guidedStage?: number
+  audience?: Audience
   guidedPlaying?: boolean
 }) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -48,14 +51,10 @@ export function Cinematic({
   const trace = result.trace
   const words = trace?.received ?? []
   const groups = result.format ? dataSize[result.format.level] : 0
-  const last =
-    step === 0
-      ? 207
-      : step === 1
-        ? 25
-        : step === 4 || step === 5
-          ? Math.max(0, (trace?.positions.length ?? 1) - 1)
-          : 0
+  let last = 0
+  if (step === 0) last = qr.positions.length - 1
+  if (step === 1) last = qr.words.length - 1
+  if (step === 4 || step === 5) last = Math.max(0, (trace?.positions.length ?? 0) - 1)
   const current = Math.min(frame, last)
   function go(value: number) {
     setStage(value)
@@ -85,14 +84,10 @@ export function Cinematic({
   const colors: Record<number, string> = {}
   qr.positions.forEach(([x, y], i) => {
     const index = i >>> 3
-    const show =
-      step === 0
-        ? i <= current
-        : step === 1 || step === 4 || step === 5
-          ? index === word
-          : step === 2
-            ? index >= groups && !!trace
-            : false
+    let show = false
+    if (step === 0) show = i <= current
+    if (step === 1 || step === 4 || step === 5) show = index === word
+    if (step === 2) show = index >= groups && Boolean(trace)
     if (show) colors[y * 21 + x] = grid[y][x] ? '#2945ad' : '#b6c8ff'
   })
   const suffix = step === 6 && result.grid ? result.grid : grid
@@ -105,7 +100,35 @@ export function Cinematic({
         <span className="eyebrow">RECOVERY CINEMATIC · {step + 1} / 7</span>
         <h3>{titles[step]}</h3>
         <progress max={7} value={step + 1} aria-label="Stage progress" />
-        <p>{notes[step]}</p>
+        <p>
+          {audience === 'Beginner'
+            ? [
+                'The decoder reads the damaged squares in order.',
+                'Eight unmasked bits fit in one byte.',
+                'The blue region holds extra check bytes.',
+                'Each check gives zero for an intact block. A nonzero value exposes damage.',
+                'A calculation turns those failed checks into byte addresses.',
+                'For each address, the decoder calculates which bits to flip back.',
+                'First check the block again. Then the exhibit compares the decoded text to the original.'
+              ][step]
+            : notes[step]}
+        </p>
+        {step === 1 && words.length > 0 && (
+          <div className="bit-row" aria-label="Eight received bits">
+            {words[current]
+              .toString(2)
+              .padStart(8, '0')
+              .split('')
+              .map((b, i) => (
+                <code key={i}>{b}</code>
+              ))}
+          </div>
+        )}
+        {audience === 'Mathematician' && (
+          <p>
+            <code>Sⱼ = R(αʲ)</code> · {trace?.syndromes.length ?? 0} evaluations in this trace.
+          </p>
+        )}
         {!trace ? (
           <p role="status">{result.reason} · Payload decoding stopped at format selection.</p>
         ) : (

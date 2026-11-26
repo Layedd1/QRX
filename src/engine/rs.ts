@@ -1,21 +1,113 @@
-import {alpha, div, evalDescending, mul, polyAdd, polyMul, power} from './gf'
+import { alpha, div, evalDescending, mul, polyAdd, polyMul, power } from './gf'
 
-export function generator(r: number) {
-  let polynomial = [1]
-  for (let i = 0; i < r; i++) polynomial = polyMul(polynomial, [alpha(i), 1])
-  return polynomial.reverse()
+/** Return the monic divisor with roots alpha^0 through alpha^(parityCount-1). */
+export function generator(parityCount: number) {
+  let coefficients = [1]
+  for (let i = 0; i < parityCount; i++) coefficients = polyMul(coefficients, [alpha(i), 1])
+  return coefficients.reverse()
 }
-export function parity(data: number[], r: number) {
-  const divisor = generator(r)
-  const work = [...data, ...Array<number>(r).fill(0)]
-  data.forEach((_, i) => divisor.forEach((coefficient, j) => {
-    // The leading coefficient is one. Skip it to keep work[i] available.
-    if (j) work[i + j] ^= mul(coefficient, work[i])
-  }))
+
+export interface ProductTrace {
+  coefficient: number
+  leading: number
+  product: number
+  before: number
+  after: number
+}
+/** Append room for check symbols, divide by the generator, and keep the remainder. */
+export function parity(
+  data: number[],
+  parityCount: number,
+  recordFirstProduct?: (event: ProductTrace) => void
+) {
+  const divisor = generator(parityCount)
+  const work = [...data, ...Array<number>(parityCount).fill(0)]
+  for (let position = 0; position < data.length; position++) {
+    const leading = work[position]
+    for (let term = 0; term < divisor.length; term++) {
+      const product = mul(leading, divisor[term])
+      const before = work[position + term]
+      work[position + term] = before ^ product
+      if (position === 0 && term === 1)
+        recordFirstProduct?.({
+          coefficient: divisor[term],
+          leading,
+          product,
+          before,
+          after: work[position + term]
+        })
+    }
+  }
   return work.slice(data.length)
 }
-export const syndromes = (received: number[], r: number) =>
-  Array.from({length: r}, (_, i) => evalDescending(received, alpha(i)))
+
+/** Evaluate the received polynomial at each generator root. A valid block gives all zeros. */
+export function syndromes(received: number[], parityCount: number) {
+  const values: number[] = []
+  for (let i = 0; i < parityCount; i++) values.push(evalDescending(received, alpha(i)))
+  return values
+}
+
+/** Find the shortest recurrence in the syndrome sequence (Berlekamp–Massey). */
+export function findLocator(sequence: number[]) {
+  let locator = [1]
+  let previous = [1]
+  let degree = 0
+  let shift = 1
+  let lastDiscrepancy = 1
+  for (let index = 0; index < sequence.length; index++) {
+    // A discrepancy measures how far the current recurrence misses this sample.
+    let discrepancy = sequence[index]
+    for (let term = 1; term <= degree; term++) {
+      discrepancy ^= mul(locator[term] ?? 0, sequence[index - term])
+    }
+    if (discrepancy === 0) {
+      shift++
+      continue
+    }
+    const oldLocator = locator
+    const scale = div(discrepancy, lastDiscrepancy)
+    const adjustment = Array<number>(shift).fill(0)
+    for (const coefficient of previous) adjustment.push(mul(coefficient, scale))
+    locator = polyAdd(locator, adjustment)
+    // An inconsistency before 2L samples requires a longer recurrence.
+    if (2 * degree <= index) {
+      degree = index + 1 - degree
+      previous = oldLocator
+      lastDiscrepancy = discrepancy
+      shift = 1
+    } else shift++
+  }
+  return locator.slice(0, degree + 1)
+}
+
+/** Build S_j = sum(E_i * X_i^j) and solve for the unknown XOR magnitudes E_i. */
+function solveMagnitudes(locations: number[], checkValues: number[]) {
+  const count = locations.length
+  const rows: number[][] = []
+  for (let j = 0; j < count; j++) {
+    const row: number[] = []
+    for (const location of locations) row.push(power(location, j))
+    row.push(checkValues[j])
+    rows.push(row)
+  }
+  for (let column = 0; column < count; column++) {
+    let pivot = column
+    while (pivot < count && rows[pivot][column] === 0) pivot++
+    if (pivot === count) return undefined
+    const pivotRow = rows[pivot]
+    rows[pivot] = rows[column]
+    rows[column] = pivotRow
+    const scale = pivotRow[column]
+    for (let j = column; j <= count; j++) pivotRow[j] = div(pivotRow[j], scale)
+    for (let i = 0; i < count; i++) {
+      if (i === column) continue
+      const factor = rows[i][column]
+      for (let j = column; j <= count; j++) rows[i][j] ^= mul(factor, pivotRow[j])
+    }
+  }
+  return rows.map((row) => row[count])
+}
 
 export interface Trace {
   received: number[]
@@ -25,59 +117,77 @@ export interface Trace {
   magnitudes: number[]
   verified: number[]
   corrected?: number[]
+  repairs: { position: number; received: number; magnitude: number; corrected: number }[]
 }
-export function correct(received: number[], r: number): {trace: Trace; corrected?: number[]; reason?: string} {
-  const trace: Trace = {received, syndromes: syndromes(received, r), locator: [1], positions: [], magnitudes: [], verified: []}
-  const fail = (reason: string) => ({trace, reason, corrected: undefined})
-  if (trace.syndromes.every(s => s === 0)) {
-    trace.verified = trace.syndromes
-    trace.corrected = [...received]
-    return {trace, corrected: trace.corrected}
+
+/** Correct one block. Optional erasures contain addresses only. No reference values enter here. */
+export function correct(
+  received: number[],
+  parityCount: number,
+  erasures: readonly number[] = []
+): { trace: Trace; corrected?: number[]; reason?: string } {
+  const trace: Trace = {
+    received,
+    syndromes: syndromes(received, parityCount),
+    locator: [1],
+    positions: [],
+    magnitudes: [],
+    verified: [],
+    repairs: []
   }
-  let locator = [1], previous = [1], degree = 0, shift = 1, last = 1
-  for (let n = 0; n < r; n++) {
-    let discrepancy = trace.syndromes[n]
-    for (let i = 1; i <= degree; i++) discrepancy ^= mul(locator[i] ?? 0, trace.syndromes[n - i])
-    if (!discrepancy) {
-      shift++
-      continue
+  const fail = (reason: string) => ({ trace, reason })
+  const unique = new Set(erasures)
+  if (
+    unique.size !== erasures.length ||
+    erasures.some((i) => !Number.isInteger(i) || i < 0 || i >= received.length)
+  )
+    return fail('Erasure positions must be distinct codeword addresses in this block.')
+  if (erasures.length > parityCount) return fail('Too many known erasures for this parity budget.')
+  let remaining = trace.syndromes
+  let knownLocator = [1]
+  for (const position of erasures) {
+    const location = alpha(received.length - 1 - position)
+    knownLocator = polyMul(knownLocator, [1, location])
+    // For a known X, S_(j+1) + X*S_j cancels its entire contribution E*X^(j+1).
+    const filtered: number[] = []
+    for (let j = 0; j + 1 < remaining.length; j++)
+      filtered.push(remaining[j + 1] ^ mul(location, remaining[j]))
+    remaining = filtered
+  }
+  const unknownLocator = findLocator(remaining)
+  const unknownCount = unknownLocator.length - 1
+  trace.locator = polyMul(knownLocator, unknownLocator)
+  if (2 * unknownCount + erasures.length > parityCount)
+    return fail('The locator degree exceeds the correction budget.')
+  // Chien search: evaluate at the inverse of each position's location value.
+  const highestFirst = [...trace.locator].reverse()
+  const locations: number[] = []
+  for (let position = 0; position < received.length; position++) {
+    const degree = received.length - 1 - position
+    if (evalDescending(highestFirst, alpha(-degree)) === 0) {
+      trace.positions.push(position)
+      locations.push(alpha(degree))
     }
-    const old = locator
-    locator = polyAdd(locator, [...Array<number>(shift).fill(0), ...previous.map(c => mul(c, div(discrepancy, last)))])
-    if (2 * degree <= n) {
-      degree = n + 1 - degree
-      previous = old
-      last = discrepancy
-      shift = 1
-    } else shift++
   }
-  trace.locator = locator.slice(0, degree + 1)
-  if (2 * degree > r) return fail('The locator degree exceeds the correction budget.')
-  const descending = [...trace.locator].reverse()
-  received.forEach((_, i) => {
-    if (evalDescending(descending, alpha(i + 1 - received.length)) === 0) trace.positions.push(i)
-  })
-  if (trace.positions.length !== degree) return fail('The locator roots do not identify enough codeword positions.')
-  const locators = trace.positions.map(i => alpha(received.length - 1 - i))
-  // Solve S_j = sum(E_i * X_i^j) using Gaussian elimination in GF(256).
-  const equations = locators.map((_, j) => [...locators.map(x => power(x, j)), trace.syndromes[j]])
-  for (let column = 0; column < degree; column++) {
-    const pivot = equations.findIndex((row, i) => i >= column && row[column] !== 0)
-    if (pivot < 0) return fail('The error magnitude equations have no unique solution.')
-    const current = equations[column]
-    equations[column] = equations[pivot]
-    equations[pivot] = current
-    const scale = equations[column][column]
-    equations[column] = equations[column].map(value => div(value, scale))
-    equations.forEach((row, i) => {
-      if (i !== column) equations[i] = row.map((value, j) => value ^ mul(row[column], equations[column][j]))
+  if (locations.length !== trace.locator.length - 1)
+    return fail('The locator roots do not identify enough codeword positions.')
+  const magnitudes = solveMagnitudes(locations, trace.syndromes)
+  if (!magnitudes) return fail('The error magnitude equations have no unique solution.')
+  trace.magnitudes = magnitudes
+  const corrected = [...received]
+  for (let i = 0; i < magnitudes.length; i++) {
+    const position = trace.positions[i]
+    const correctedByte = received[position] ^ magnitudes[i]
+    corrected[position] = correctedByte
+    trace.repairs.push({
+      position,
+      received: received[position],
+      magnitude: magnitudes[i],
+      corrected: correctedByte
     })
   }
-  trace.magnitudes = equations.map(row => row[degree])
-  const corrected = [...received]
-  trace.positions.forEach((position, i) => { corrected[position] ^= trace.magnitudes[i] })
-  trace.verified = syndromes(corrected, r)
+  trace.verified = syndromes(corrected, parityCount)
   if (trace.verified.some(Boolean)) return fail('The corrected block still has nonzero syndromes.')
   trace.corrected = corrected
-  return {trace, corrected}
+  return { trace, corrected }
 }

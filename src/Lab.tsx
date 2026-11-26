@@ -1,3 +1,5 @@
+import { Encoding, CodeExplorer, audiences, type Audience } from './Encoding'
+import { Simulation } from './Simulation'
 import { breakGrid, changes } from './engine/exhibit'
 import { Cinematic } from './Cinematic'
 import { Compare, Tour, Field, ExportGrid, UnderHood } from './Exhibits'
@@ -19,6 +21,7 @@ function difference(first: Grid, second: Grid) {
 }
 
 export function Lab() {
+  const [audience, setAudience] = useState<Audience>('Beginner')
   const [input, setInput] = useState(defaultMessage)
   const [message, setMessage] = useState(defaultMessage)
   const [level, setLevel] = useState<Level>('M')
@@ -46,28 +49,23 @@ export function Lab() {
   const matched = result.message === message
   const counts = changes(qr, grid)
   const wordChanges = counts.words.size
-  const paintColors = Object.fromEntries(
-    difference(qr.grid, draft ?? grid).map((i) => [
-      i,
-      (draft ?? grid)[Math.floor(i / size)][i % size] ? '#a41c2e' : '#ffafb5'
-    ])
-  )
+  const paintColors: Record<number, string> = {}
+  for (const position of changed) {
+    const row = Math.floor(position / size)
+    paintColors[position] = grid[row][position % size] ? '#a41c2e' : '#ffafb5'
+  }
   const repaired = result.grid
-  const recoveryColors = repaired
-    ? Object.fromEntries(
-        difference(grid, repaired).map((i) => [
-          i,
-          qr.metadata[Math.floor(i / size)][i % size].index === undefined
-            ? repaired[Math.floor(i / size)][i % size]
-              ? '#344690'
-              : '#c7d6ff'
-            : repaired[Math.floor(i / size)][i % size]
-              ? '#12683f'
-              : '#a8e4bf'
-        ])
-      )
-    : undefined
-
+  const recoveryColors: Record<number, string> = {}
+  if (repaired) {
+    for (const position of difference(grid, repaired)) {
+      const row = Math.floor(position / size),
+        column = position % size
+      const dark = repaired[row][column]
+      const structural = qr.metadata[row][column].index === undefined
+      if (structural) recoveryColors[position] = dark ? '#344690' : '#c7d6ff'
+      else recoveryColors[position] = dark ? '#12683f' : '#a8e4bf'
+    }
+  }
   function commit(next: Grid) {
     if (!difference(baseGrid, next).length) return
     setHistory([...(history.length ? history.slice(0, index + 1) : [qr.grid]), next])
@@ -169,9 +167,10 @@ export function Lab() {
       <section className="opening">
         <span className="eyebrow">QRX / REED–SOLOMON LABORATORY</span>
         <h1 id="headline">
-          Information can survive <em>destruction.</em>
+          How can information survive <em>destruction?</em>
         </h1>
-        <p>Break a real QR code. Watch mathematics rebuild it.</p>
+        <p className="first-result" aria-live="polite">{changed.length===0?'Paint over a square or try a repeatable break.':
+            changed.length+' changed squares · '+wordChanges+' damaged bytes · '+status.toLowerCase()+'.'}</p>
         <div className="button-row">
           <button
             className="primary"
@@ -180,7 +179,7 @@ export function Lab() {
               commit(breakGrid(qr))
             }}
           >
-            Break this QR
+            Try to destroy it.
           </button>
           <button
             onClick={() => {
@@ -211,33 +210,6 @@ export function Lab() {
           </div>
           <span className="spec">V1 · 21 × 21 GRID</span>
         </div>
-        <div className="result" data-match={matched} role="status">
-          <div>
-            <span className="result-tag">
-              <i />
-              {status}
-            </span>
-            <p>
-              {result.reason ??
-                (wordChanges
-                  ? wordChanges +
-                    ' changed codewords · located indices ' +
-                    (result.trace?.positions.join(', ') || 'none') +
-                    ' · ' +
-                    (result.trace?.positions.length ?? 0) +
-                    ' symbols corrected.'
-                  : 'Decoder output compared with the original message.')}
-            </p>
-          </div>
-          <div className="readout">
-            <span>
-              Original <code>{JSON.stringify(message)}</code>
-            </span>
-            <span>
-              Recovered <code>{result.message === undefined ? '—' : JSON.stringify(result.message)}</code>
-            </span>
-          </div>
-        </div>
         <div className="instrument">
           <div className="matrices">
             <figure>
@@ -260,6 +232,9 @@ export function Lab() {
                 move={move}
                 end={end}
               />
+              <div className="matrix-reading">
+                <strong>{status}</strong> · {changed.length} squares / {wordChanges} bytes
+              </div>
             </figure>
             <figure>
               <figcaption>
@@ -334,6 +309,39 @@ export function Lab() {
             </div>
           </aside>
         </div>
+        <div className="result" data-match={matched} role="status">
+          <div>
+            <span className="result-tag">
+              <i />
+              {status}
+            </span>
+            {changed.length > 0 && (
+              <strong className="surprise">
+                You damaged {changed.length} {changed.length === 1 ? 'square' : 'squares'}, affecting{' '}
+                {wordChanges} {wordChanges === 1 ? 'byte' : 'bytes'}.
+              </strong>
+            )}
+            <p>
+              {result.reason ??
+                (wordChanges
+                  ? wordChanges +
+                    ' changed codewords · located indices ' +
+                    (result.trace?.positions.join(', ') || 'none') +
+                    ' · ' +
+                    (result.trace?.positions.length ?? 0) +
+                    ' symbols corrected.'
+                  : 'Decoder output compared with the original message.')}
+            </p>
+          </div>
+          <div className="readout">
+            <span>
+              Original <code>{JSON.stringify(message)}</code>
+            </span>
+            <span>
+              Recovered <code>{result.message === undefined ? '—' : JSON.stringify(result.message)}</code>
+            </span>
+          </div>
+        </div>
         <dl className="metrics">
           {metrics.map(([label, value]) => (
             <div key={label}>
@@ -342,7 +350,22 @@ export function Lab() {
             </div>
           ))}
         </dl>
+        <label className="audience">
+          Explanation level
+          <select value={audience} onChange={(e) => setAudience(e.target.value as Audience)}>
+            {audiences.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </select>
+        </label>
         <div className="budget">
+          <p>
+            {audience === 'Beginner'
+              ? 'A byte is eight bits. Several broken squares can belong to just one byte.'
+              : audience === 'Programmer'
+                ? 'Floor(bitIndex / 8) gives a byte address. A Set counts each damaged address once.'
+                : 'Each corrupted coefficient contributes an exponential term to the syndrome sequence over GF(256).'}
+          </p>
           <div>
             <strong>Live recovery budget</strong>
             <p>
@@ -428,10 +451,26 @@ export function Lab() {
           <a href="#anatomy">Explore the anatomy ↗</a>
         </div>
       </section>
+      <Encoding
+        qr={qr}
+        message={message}
+        audience={audience}
+        edit={() => document.getElementById('message')?.focus()}
+      />
+      <Simulation key={level + '|' + message} qr={qr} message={message} apply={commit} />
       <section id="film" className="essay">
         <h2>Recovery, frame by frame.</h2>
-        <Cinematic key={film} startPlaying={film > 0} qr={qr} grid={grid} result={result} message={message} />
+        <Cinematic
+          key={film}
+          startPlaying={film > 0}
+          qr={qr}
+          grid={grid}
+          result={result}
+          message={message}
+          audience={audience}
+        />
       </section>
+      <CodeExplorer qr={qr} result={result} />
       <Anatomy qr={qr} grid={grid} result={result} />
       <section className="essay" id="compare">
         <Compare />

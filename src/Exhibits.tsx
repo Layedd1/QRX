@@ -89,7 +89,8 @@ export function Tour({ close }: { close: () => void }) {
   const grid = time < 15 ? qr.grid : damaged
   const result = useMemo(() => decode(grid), [grid])
   const stops = [0, 15, 30, 55, 75, 90]
-  const step = time < 15 ? 0 : time < 30 ? 1 : time < 55 ? 2 : time < 75 ? 3 : 4
+  let step = 0
+  for (let scene = 1; scene < stops.length - 1; scene++) if (time >= stops[scene]) step = scene
   useEffect(() => {
     if (!run || time === 90) return
     const t = setTimeout(() => tick(time + 1), 1000)
@@ -128,6 +129,7 @@ export function Tour({ close }: { close: () => void }) {
         <button disabled={!step} onClick={() => tick(stops[step - 1])}>
           Previous scene
         </button>
+        {step===4 && <a href="#predict" onClick={()=>play(false)}>Try the advanced erasure experiment</a>}
         <button disabled={time === 90} onClick={() => tick(stops[step + 1])}>
           Skip scene
         </button>
@@ -154,8 +156,8 @@ export function Tour({ close }: { close: () => void }) {
               {step === 0
                 ? 'Its 16 data codewords travel with ten parity codewords.'
                 : step === 1
-                  ? 'Four bits in four different codewords were flipped. The decoder receives only this damaged grid.'
-                  : 'The decoder located the errors, solved for their magnitudes and checked the repaired block. The original text confirms the match.'}
+                  ? 'Ten bits across four different codewords were flipped. The decoder receives only this damaged grid.'
+                  : 'The decoder located the errors, solved for their magnitudes and checked the repaired block. The original text confirms the match. A scratched ticket can survive the same way once a camera locates its grid.'}
             </p>
             <code>
               Recovered {JSON.stringify(result.message)} · {result.trace?.positions.length ?? 0} corrected

@@ -1,4 +1,4 @@
-# QRX 2.0 — The Art of Recovering Lost Data
+# QRX 3.0 — The Art of Recovering Lost Data
 
 **How can a QR code remember information that has been destroyed?**
 
@@ -6,11 +6,19 @@ QRX is a browser-based experiment for Global Virtual Hackathon 2026, Senior Divi
 
 ## Open the exhibit
 
-Open `dist/QRX.html` in a modern browser, or serve `dist/` on a static host. The single HTML carries the CSS, application and experiment worker. Start with **Break this QR** and **Show me how**. Use **90-second demo** for the timed presentation. PowerShell and npm are only needed for development commands if you choose to run them there.
+Open `dist/QRX.html` in a modern browser, or serve `dist/` on a static host. The single HTML carries the CSS, application and experiment worker. Start with **Try to destroy it.** and **Show me how**. Use **90-second demo** for the timed presentation. PowerShell and npm are only needed for development commands if you choose to run them there.
 
 QR X-Ray links a selected module to a byte and shows original, received and corrected values. The live budget counts altered codewords against the single block's parity. Challenge points require the reconstructed block to match the reference block. The separate scan view exports PNG and SVG for each available matrix.
 
 Breaking Point accepts a short message, correction level, damage scope, pattern, intensity, trial count and seed. Experiment results stay tied to the settings captured when Run was pressed. CSV includes the configuration, message bytes in UTF-8 hex and the actual per-trial seed. **Open trial in lab** reconstructs that trial for inspection.
+
+## Read and teach the source
+
+Start with docs/BEGINNER_GUIDE.md (Russian), docs/ALGORITHMS.md and docs/TEAM_INTERVIEW.md. The archive contains 35 bilingual interview questions, independent exercises, a demonstration script, the test report and this deployment guide. src/engine holds the original readable TypeScript. dist contains optimized browser files.
+
+**From Text to QR** steps through the encoder's ten stages. **Inside the Code** reads excerpts directly from the corresponding TypeScript modules and pairs them with current trace values. The explanation selector in the lab changes the prose in the budget, encoding walkthrough and cinematic.
+
+**Predict before you break** offers eight configurable footprints. Choose an answer to test it on a fresh copy of the lab symbol. Positions run from 0 to 20. Colored footprint cells indicate coverage; the counters measure actual changes. Two decodes receive the same grid. One also receives a user-limited list of word addresses determined by the planned footprint. No original values enter the correction function. Importing the result into the main lab returns to unknown-location decoding.
 
 ## Run locally
 
@@ -39,7 +47,7 @@ Set `QRX_CHROMIUM` to a compatible Chromium binary to use an existing installati
 - Capacity is 17, 14, 11 or 7 bytes respectively. An empty byte payload is supported by QRX.
 - Known-grid decoding reads both copies of format information. Each copy can correct up to three bit errors under the usual BCH bound. QRX accepts one readable copy or two that agree.
 - The lab uses unknown-location errors, even when modules are manually erased to white. Colored overlays are for teaching. Use the original black-and-white matrix for a scanner demonstration.
-- Version 1 has a single Reed–Solomon block, zero alignment patterns and zero remainder bits. Camera capture, perspective correction, additional QR versions, and erasure-aware correction are outside this release.
+- Version 1 has a single Reed–Solomon block, zero alignment patterns and zero remainder bits. Camera capture, perspective correction and additional QR versions are outside this release.
 - A dedicated Web Worker evaluates up to 4,800 trials. Cancel preserves delivered rows. Restart starts a fresh dataset.
 
 ## Publish on GitHub Pages

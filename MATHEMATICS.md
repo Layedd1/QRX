@@ -20,7 +20,7 @@ Given locations, solve the finite-field equations `Sᵢ = Σ Eⱼ Xⱼⁱ` for X
 
 ## The bound
 
-For e unknown-location symbol errors and s known-location erasures, the guarantee is `2e + s ≤ r`. A known erasure supplies the symbol address. An unknown error requires locating the address as well as solving for the magnitude. QRX implements only the unknown-location case. The guarantee applies to Reed–Solomon symbols within a block and assumes the decoder reads usable format information.
+For e unknown-location symbol errors and s known-location erasures, the guarantee is `2e + s ≤ r`. A known erasure supplies the symbol address. An unknown error requires locating the address as well as solving for the magnitude. The main lab uses unknown errors. The prediction simulator additionally supports explicit erasure addresses. The guarantee applies to Reed–Solomon symbols within a block and assumes the decoder reads usable format information.
 
 Beyond the guarantee the solver can fail, or its candidate can be closer to another valid block. Zero syndromes show membership in the code. QRX compares recovered text to the original separately to evaluate the experiment.
 
@@ -29,7 +29,7 @@ Beyond the guarantee the solver can fail, or its candidate can be closer to anot
 
 ## One concrete recovery in the exhibit
 
-At level M the demonstration flips four single bits in words 2, 5, 8 and 11 (zero-based). The level supplies ten parity bytes. Four unknown errors require at most eight parity constraints, so they are within the guarantee. The cinematic displays the received byte, magnitude and corrected byte for each position. The byte values depend on the message. Word positions in this example do not.
+At level M the demonstration flips ten bits, grouped 1 + 2 + 3 + 4, in words 2, 5, 8 and 11 (zero-based). The level supplies ten parity bytes. Four unknown errors require at most eight parity constraints, so they are within the guarantee. The cinematic displays the received byte, magnitude and corrected byte for each position. The byte values depend on the message. Word positions in this example do not.
 
 In the equal-damage comparison, both grids have ten changed bits and identical functional patterns. The concentrated indices 12 through 21 touch two bytes. The distributed case touches one bit in each of ten bytes. A deterministic search tests the distributed pattern at level H. The selected indices are then reused at every level, and each displayed outcome is independently decoded.
 

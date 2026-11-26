@@ -17,7 +17,7 @@ async function load(page: Page) {
     }
   })
   await page.goto('https://qrx.test/QRX/')
-  await expect(page.getByRole('heading', { name: 'Information can survive destruction.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'How can information survive destruction?' })).toBeVisible()
 }
 test('generates, damages, undoes, redoes and resets a real QR code', async ({ page }) => {
   const errors: string[] = []
@@ -101,7 +101,7 @@ test('scores only codewords, decodes during pointer-down, and preserves oversize
   await expect(page.locator('.budget')).toContainText('1 structural changes')
   await page.mouse.up()
   await expect(page.locator('#challenge')).toContainText('Best verified attempt: 0 changed codewords')
-  await page.getByRole('button', { name: 'Break this QR' }).click()
+  await page.getByRole('button', { name: 'Try to destroy it.' }).click()
   await expect(page.locator('#challenge')).toContainText('Best verified attempt: 4 changed codewords')
   await page.locator('#message').fill('123456789')
   await page.getByRole('button', { name: 'Generate', exact: true }).click()
@@ -112,7 +112,7 @@ test('scores only codewords, decodes during pointer-down, and preserves oversize
 })
 test('plays a trace, inspects repaired bytes and follows the judge scenes', async ({ page }) => {
   await load(page)
-  await page.getByRole('button', { name: 'Break this QR' }).click()
+  await page.getByRole('button', { name: 'Try to destroy it.' }).click()
   await page.getByRole('button', { name: 'Show me how' }).click()
   await page.locator('#film').getByRole('button', { name: 'Pause', exact: true }).click()
   for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next stage' }).click()
@@ -141,7 +141,7 @@ test('runs offline HTML, exports all three matrices and reopens a worker trial',
     route.fulfill({ path: resolve('dist/QRX.html'), contentType: 'text/html' })
   )
   await page.goto('https://qrx.test/standalone')
-  await page.getByRole('button', { name: 'Break this QR' }).click()
+  await page.getByRole('button', { name: 'Try to destroy it.' }).click()
   await page.getByText('Scan or download a QR code', { exact: true }).click()
   for (const name of ['Original', 'Damaged', 'Reconstructed']) {
     await page.getByLabel('Scan view').selectOption({ label: name })
@@ -225,7 +225,7 @@ test('links a module to its byte and keeps rapid history operations consistent',
   const rect = (await xray.boundingBox())!
   await page.mouse.click(rect.x + (24.5 * rect.width) / 29, rect.y + (24.5 * rect.height) / 29)
   await expect(page.locator('.word-strip button').nth(0)).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Break this QR' }).click()
+  await page.getByRole('button', { name: 'Try to destroy it.' }).click()
   for (const label of ['Undo', 'Redo', 'Reset', 'Undo', 'Redo']) {
     await page.getByRole('button', { name: label, exact: true }).click()
   }
@@ -237,4 +237,52 @@ test('links a module to its byte and keeps rapid history operations consistent',
   await page.getByRole('button', { name: 'Random', exact: true }).click()
   await expect(page.locator('.result')).toContainText('Decode failed')
   await expect(page.locator('#film')).toContainText(/stopped|unreadable|locator|exceeds/i)
+})
+
+test('explores all encoding stages, source excerpts and three learning levels', async ({ page }) => {
+  await load(page)
+  await page.getByLabel('Explanation level').selectOption('Programmer')
+  await page.locator('#encode').getByRole('button', { name: 'Edit lab message' }).click()
+  await expect(page.locator('#message')).toBeFocused()
+  await page.locator('#message').fill('A')
+  await page.getByRole('button', { name: 'Generate', exact: true }).click()
+  const enc = page.locator('#encode')
+  await enc.getByRole('button', { name: 'Next encoding step' }).click()
+  await expect(enc.locator('.trace-values')).toHaveText('41')
+  await enc.getByRole('button', { name: 'Next encoding step' }).click()
+  await expect(enc.locator('.trace-values')).toHaveText('01000001')
+  for (let i = 2; i < 9; i++) await enc.getByRole('button', { name: 'Next encoding step' }).click()
+  await expect(enc.getByRole('button', { name: 'Next encoding step' })).toBeDisabled()
+  await enc.getByRole('button', { name: 'Previous encoding step' }).click()
+  await expect(enc.locator('.trace-values')).toHaveText(/^[01]{15}$/)
+  await page.getByLabel('Explanation level').selectOption('Mathematician')
+  await expect(enc).toContainText('generator has degree 10')
+  await page.getByRole('button', { name: 'Try to destroy it.' }).click()
+  await page.locator('#code summary').click()
+  const select = page.locator('#code select')
+  for (let i = 0; i < 8; i++) {
+    await select.selectOption(String(i))
+    await expect(page.locator('#code pre')).toContainText(/return|for|correctedByte/)
+    await expect(page.locator('#code .trace-values')).not.toHaveText('')
+  }
+  await expect(page.locator('#code .trace-values')).toContainText('XOR')
+})
+test('predicts before decoding, compares erasure side information and transfers actual damage', async ({
+  page
+}) => {
+  await load(page)
+  const section = page.locator('#predict')
+  const run = section.getByRole('button', { name: 'Test prediction' })
+  await expect(run).toBeDisabled()
+  await section.getByLabel('Yes', { exact: true }).check()
+  await run.click()
+  await expect(section.locator('tbody tr').nth(0)).toContainText('Decode failed')
+  await expect(section.locator('tbody tr').nth(1)).toContainText('Verified match')
+  await section.getByRole('button', { name: 'Inspect in lab without hints' }).click()
+  await expect(page.locator('.result')).toContainText('Decode failed')
+  await section.getByLabel('Damage preset').selectOption('Corner damage')
+  await expect(section.locator('table')).toHaveCount(0)
+  await section.getByLabel('Not sure').check()
+  await run.click()
+  await expect(section.locator('.budget')).toContainText('0 corrupted bytes')
 })

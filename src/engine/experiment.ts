@@ -1,3 +1,4 @@
+import { changes } from './exhibit'
 import { damage, random, type Pattern } from './damage'
 import { decode, encode, levels, type Level } from './qr'
 
@@ -42,17 +43,16 @@ export function* trials(settings: Settings): Generator<Trial> {
         const start = performance.now()
         const grid = damage(qr.grid, settings.pattern, amount, seed, 'Flip', eligible)
         const result = decode(grid)
-        const words = new Set(
-          qr.positions.flatMap(([x, y], index) => (qr.grid[y][x] !== grid[y][x] ? [index >>> 3] : []))
-        ).size
+        const words = changes(qr, grid).words.size
+        let outcome: Outcome = 'Failed'
+        if (result.message !== undefined) outcome = result.message === message ? 'Verified' : 'Incorrect'
         yield {
           level,
           amount,
           seed,
           words,
           corrections: result.grid ? (result.trace?.positions.length ?? 0) : 0,
-          outcome:
-            result.message === undefined ? 'Failed' : result.message === message ? 'Verified' : 'Incorrect',
+          outcome,
           elapsed: performance.now() - start,
           detail: result.reason ?? JSON.stringify(result.message)
         }

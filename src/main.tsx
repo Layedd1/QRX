@@ -46,6 +46,8 @@ createRoot(document.getElementById('root')!).render(
           <a href="#lab" className="nav-lab">
             Lab
           </a>
+          <a href="#encode">Encoding</a>
+          <a href="#predict">Predict</a>
           <a href="#anatomy">Anatomy</a>
           <a href="#microscope">Microscope</a>
           <a href="#experiments">Experiments</a>

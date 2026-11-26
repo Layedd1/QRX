@@ -5,17 +5,19 @@ export const hex = (n: number) => n.toString(16).padStart(2, '0').toUpperCase()
 export function changes(qr: SymbolGrid, grid: Grid) {
   const words = new Set<number>()
   let structural = 0,
-    modules = 0
-  qr.grid.forEach((row, y) =>
-    row.forEach((bit, x) => {
-      if (bit === grid[y][x]) return
+    modules = 0,
+    format = 0
+  for (let y = 0; y < grid.length; y++) {
+    for (let x = 0; x < grid[y].length; x++) {
+      if (grid[y][x] === qr.grid[y][x]) continue
       modules++
-      const i = qr.metadata[y][x].index
-      if (i === undefined) structural++
-      else words.add(i >>> 3)
-    })
-  )
-  return { words, structural, modules }
+      const cell = qr.metadata[y][x]
+      if (cell.role === 'format') format++
+      if (cell.index === undefined) structural++
+      else words.add(Math.floor(cell.index / 8))
+    }
+  }
+  return { words, structural, modules, format }
 }
 export function flipBits(qr: SymbolGrid, indices: number[]) {
   const grid = copyGrid(qr.grid)
@@ -33,10 +35,13 @@ export const outcome = (result: DecodeResult, message: string) =>
       : 'Different message'
 export function breakGrid(qr: SymbolGrid) {
   const bound = Math.floor(qr.check.length / 2)
-  return flipBits(
-    qr,
-    Array.from({ length: Math.min(4, bound) }, (_, i) => 8 * (2 + i * 3) + i)
-  )
+  const bits: number[] = []
+  for (let i = 0; i < Math.min(4, bound); i++) {
+    const word = 2 + i * 3
+    // Several damaged squares share this address. The decoder pays for one symbol.
+    for (let bit = 0; bit <= i; bit++) bits.push(word * 8 + bit)
+  }
+  return flipBits(qr, bits)
 }
 // Use the same coordinates for each level: Version 1 has one shared placement order.
 export function comparison(seed = 42) {
